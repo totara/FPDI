@@ -298,6 +298,13 @@ class pdf_parser
     }
 
     /**
+     * Tracks visited xref offsets to detect cyclic structures.
+     *
+     * @var array
+     */
+    protected $_xrefOffsets = array();
+
+    /**
      * Read the xref table
      *
      * @param array $result Array of xref table entries
@@ -307,6 +314,10 @@ class pdf_parser
      */
     protected function _readXref(&$result, $offset)
     {
+        if (in_array($offset, $this->_xrefOffsets, true)) {
+            throw new Exception('Cross-references includes cyclic structure.');
+        }
+        $this->_xrefOffsets[] = $offset;
         $tempPos = $offset - min(20, $offset);
         fseek($this->_f, $tempPos); // set some bytes backwards to fetch corrupted docs
 

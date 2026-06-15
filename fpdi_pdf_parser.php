@@ -114,9 +114,11 @@ class fpdi_pdf_parser extends pdf_parser
      * Get page-resources from a /Page dictionary.
      *
      * @param array $obj Array of pdf-data
+     * @param array $visitedObjects Object refs already visited (cycle detection)
      * @return array|boolean
+     * @throws Exception
      */
-    protected function _getPageResources($obj)
+    protected function _getPageResources($obj, $visitedObjects = array())
     {
         $obj = $this->resolveObject($obj);
 
@@ -135,7 +137,16 @@ class fpdi_pdf_parser extends pdf_parser
             return false;
         }
 
-        $res = $this->_getPageResources($obj[1][1]['/Parent']);
+        $parentRef = $obj[1][1]['/Parent'];
+        if ($parentRef[0] === pdf_parser::TYPE_OBJREF) {
+            $key = $parentRef[1] . '_' . $parentRef[2];
+            if (isset($visitedObjects[$key])) {
+                throw new Exception('Indirect reference recursion detected (' . $parentRef[1] . ').');
+            }
+            $visitedObjects[$key] = true;
+        }
+
+        $res = $this->_getPageResources($parentRef, $visitedObjects);
         if ($res[0] == pdf_parser::TYPE_OBJECT)
             return $res[1];
         return $res;
@@ -200,10 +211,12 @@ class fpdi_pdf_parser extends pdf_parser
      * @param array $page a /Page dictionary
      * @param string $boxIndex Type of box {see {@link $availableBoxes})
      * @param float Scale factor from user space units to points
+     * @param array $visitedObjects Object refs already visited (cycle detection)
      *
      * @return array|boolean
+     * @throws Exception
      */
-    protected function _getPageBox($page, $boxIndex, $k)
+    protected function _getPageBox($page, $boxIndex, $k, $visitedObjects = array())
     {
         $page = $this->resolveObject($page);
         $box = null;
@@ -231,7 +244,15 @@ class fpdi_pdf_parser extends pdf_parser
         } else if (!isset($page[1][1]['/Parent'])) {
             return false;
         } else {
-            return $this->_getPageBox($this->resolveObject($page[1][1]['/Parent']), $boxIndex, $k);
+            $parentRef = $page[1][1]['/Parent'];
+            if ($parentRef[0] === pdf_parser::TYPE_OBJREF) {
+                $key = $parentRef[1] . '_' . $parentRef[2];
+                if (isset($visitedObjects[$key])) {
+                    throw new Exception('Indirect reference recursion detected (' . $parentRef[1] . ').');
+                }
+                $visitedObjects[$key] = true;
+            }
+            return $this->_getPageBox($this->resolveObject($parentRef), $boxIndex, $k, $visitedObjects);
         }
     }
 
@@ -292,9 +313,11 @@ class fpdi_pdf_parser extends pdf_parser
      * Get the rotation value of a page
      *
      * @param array $obj A /Page dictionary
+     * @param array $visitedObjects Object refs already visited (cycle detection)
      * @return array|bool
+     * @throws Exception
      */
-    protected function _getPageRotation($obj)
+    protected function _getPageRotation($obj, $visitedObjects = array())
     {
         $obj = $this->resolveObject($obj);
         if (isset($obj[1][1]['/Rotate'])) {
@@ -308,7 +331,16 @@ class fpdi_pdf_parser extends pdf_parser
             return false;
         }
 
-        $res = $this->_getPageRotation($obj[1][1]['/Parent']);
+        $parentRef = $obj[1][1]['/Parent'];
+        if ($parentRef[0] === pdf_parser::TYPE_OBJREF) {
+            $key = $parentRef[1] . '_' . $parentRef[2];
+            if (isset($visitedObjects[$key])) {
+                throw new Exception('Indirect reference recursion detected (' . $parentRef[1] . ').');
+            }
+            $visitedObjects[$key] = true;
+        }
+
+        $res = $this->_getPageRotation($parentRef, $visitedObjects);
         if ($res[0] == pdf_parser::TYPE_OBJECT)
             return $res[1];
 
